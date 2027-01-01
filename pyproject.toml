@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cat-scan"
+version = "0.1.0"
+description = "Label the pictures that a cat camera has kept"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["numpy", "onnxruntime", "pillow"]
+
+[project.scripts]
+cat-scan = "cat_scan.cli:main"
+
+[tool.setuptools]
+packages = ["cat_scan"]
+
+[tool.setuptools.package-data]
+cat_scan = ["*.html", "*.js", "*.json"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
