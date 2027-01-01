@@ -20,6 +20,7 @@ from .store import read_json
 log = logging.getLogger(__name__)
 HOST = re.compile(r"(127\.0\.0\.1|localhost)(:\d{1,5})?")
 FILES = Path(__file__).parent
+ASSETS = {"/page.js": "text/javascript", "/page.css": "text/css"}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -52,15 +53,14 @@ class Handler(BaseHTTPRequestHandler):
         return bool(HOST.fullmatch(host)) and origin in (None, f"http://{host}")
 
     def state(self):
-        server = self.server
-        pending = review.waiting(server.store, server.settings, server.clock())
-        total = len(review.listed(server.store))
-        state = {"picture": None, "boxes": [], "done": total - len(pending), "total": total}
+        store, settings, now = self.server.store, self.server.settings, self.server.clock()
+        pending = review.waiting(store, settings, now)
+        done = review.done(store, now)
+        state = {"picture": None, "boxes": [], "done": done, "total": done + len(pending)}
         if pending:
-            record = read_json(server.store.label_path(pending[0]), {})
             state["picture"] = pending[0]
             # Only the boxes: whether the detectors agreed stays unsaid.
-            state["boxes"] = record.get("boxes", [])
+            state["boxes"] = read_json(store.label_path(pending[0]), {}).get("boxes", [])
         return state
 
     def do_GET(self):
@@ -70,21 +70,15 @@ class Handler(BaseHTTPRequestHandler):
             page = (FILES / "page.html").read_text(encoding="utf-8")
             page = page.replace("{token}", self.server.token)
             return self.reply(200, page.encode(), "text/html; charset=utf-8")
-        if self.path in ("/page.js", "/page.css"):
-            kind = "text/javascript" if self.path.endswith(".js") else "text/css"
+        if self.path in ASSETS:
             file = (FILES / self.path[1:]).read_bytes()
-            return self.reply(200, file, f"{kind}; charset=utf-8")
+            return self.reply(200, file, f"{ASSETS[self.path]}; charset=utf-8")
         if self.path == "/state":
             return self.json(self.state())
         if self.path.startswith("/picture/"):
-            name = self.path.removeprefix("/picture/")
-            if name in review.listed(self.server.store):
-                try:
-                    return self.reply(
-                        200, (self.server.store.pictures / name).read_bytes(), "image/jpeg"
-                    )
-                except FileNotFoundError:
-                    pass
+            server, name = self.server, self.path.removeprefix("/picture/")
+            if name in review.waiting(server.store, server.settings, server.clock()):
+                return self.reply(200, (server.store.pictures / name).read_bytes(), "image/jpeg")
         return self.reply(404)
 
     def do_POST(self):
@@ -95,26 +89,20 @@ class Handler(BaseHTTPRequestHandler):
             and hmac.compare_digest(token.encode(), self.server.token.encode())
         ):
             return self.reply(403)
-        store, settings, now = self.server.store, self.server.settings, self.server.clock()
+        store, now = self.server.store, self.server.clock()
         if self.path == "/undo":
-            review.undo(store, settings, now)
-            return self.json(self.state())
-        if self.path != "/answer":
+            review.undo(store, now)
+        elif self.path == "/answer":
+            try:
+                length = int(self.headers.get("Content-Length", 0))
+                body = json.loads(self.rfile.read(min(length, 4096)))
+                review.answer(store, now, str(body["picture"]), str(body["answer"]))
+            except (ValueError, TypeError, KeyError):
+                return self.reply(400)
+            except review.Refused:
+                return self.reply(409)
+        else:
             return self.reply(404)
-        try:
-            length = int(self.headers.get("Content-Length", ""))
-            if not 0 <= length <= 4096:
-                raise ValueError
-            body = json.loads(self.rfile.read(length))
-            name, choice = body["picture"], body["answer"]
-            if not isinstance(name, str) or not isinstance(choice, str):
-                raise ValueError
-        except (ValueError, TypeError, KeyError):
-            return self.reply(400)
-        try:
-            review.answer(store, settings, now, name, choice)
-        except review.Refused as error:
-            return self.reply(409, str(error).encode())
         return self.json(self.state())
 
 

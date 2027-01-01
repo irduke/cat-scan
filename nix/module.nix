@@ -10,45 +10,36 @@ let
   inherit (lib) mkEnableOption mkOption types;
 
   toml = pkgs.formats.toml { };
-  # The data folder last: the service may write only there.
-  settings = cfg.settings // {
-    data = cfg.dataDir;
-  };
-  file = toml.generate "cat-scan.toml" settings;
-  detectors =
-    settings.detectors or [
-      "yolox-x"
-      "rtdetr-v2-r101"
-    ];
+  # The data folder last: it is the one that the service may write to.
+  file = toml.generate "cat-scan.toml" (cfg.settings // { data = "/var/lib/cat-scan/data"; });
   package = cfg.package.override {
-    models = pkgs.callPackage ./models.nix { names = detectors; };
+    models = pkgs.callPackage ./models.nix {
+      names =
+        cfg.settings.detectors or [
+          "yolox-x"
+          "rtdetr-v2-r101"
+        ];
+    };
   };
 
-  # For the terminal: the same settings as the service, and the same user.
+  # For the terminal: the same settings as the service.
   command = pkgs.writeShellScriptBin "cat-scan" ''
     exec ${lib.getExe package} --config ${file} "$@"
   '';
 
   confinement = {
     User = cfg.user;
+    StateDirectory = "cat-scan/data";
+    StateDirectoryMode = "0700";
     UMask = "0077";
-    Nice = 19;
     CPUSchedulingPolicy = "idle";
     IOSchedulingClass = "idle";
 
-    CapabilityBoundingSet = "";
     NoNewPrivileges = true;
     PrivateTmp = true;
-    PrivateDevices = !cfg.graphicsCard;
+    PrivateDevices = true;
     ProtectSystem = "strict";
     ProtectHome = "read-only";
-    ReadWritePaths = [ cfg.dataDir ];
-    ProtectClock = true;
-    ProtectControlGroups = true;
-    ProtectHostname = true;
-    ProtectKernelLogs = true;
-    ProtectKernelModules = true;
-    ProtectKernelTunables = true;
     RestrictAddressFamilies = [
       "AF_INET"
       "AF_INET6"
@@ -56,16 +47,6 @@ let
       "AF_NETLINK"
     ];
     RestrictNamespaces = true;
-    RestrictRealtime = true;
-    RestrictSUIDSGID = true;
-    LockPersonality = true;
-    SystemCallArchitectures = "native";
-  }
-  // lib.optionalAttrs cfg.graphicsCard {
-    SupplementaryGroups = [
-      "video"
-      "render"
-    ];
   };
 in
 {
@@ -82,19 +63,8 @@ in
     settings = mkOption {
       type = toml.type;
       default = { };
-      example = {
-        source = "cats@camera.example:pictures/";
-        notify = [
-          "/run/current-system/sw/bin/notify-me"
-        ];
-      };
+      example.source = "cats@camera.example:pictures/";
       description = "The settings file, as in the README. It ends up readable by all.";
-    };
-
-    dataDir = mkOption {
-      type = types.str;
-      default = "/var/lib/cat-scan/data";
-      description = "Where the pictures, labels and answers are kept. An empty or new folder.";
     };
 
     user = mkOption {
@@ -103,21 +73,6 @@ in
       description = ''
         Who runs it. The default user is created, with /var/lib/cat-scan as its home, where an SSH
         key for the source goes. Another one has to exist, and can be your own, to use your key.
-      '';
-    };
-
-    onlyOnMains = mkOption {
-      type = types.bool;
-      default = false;
-      description = "Do not run on battery power.";
-    };
-
-    graphicsCard = mkOption {
-      type = types.bool;
-      default = false;
-      description = ''
-        Give the service access to the graphics card. It is only used if the package's onnxruntime
-        can use it, which nixpkgs' cannot by default.
       '';
     };
 
@@ -145,14 +100,10 @@ in
 
     environment.systemPackages = [ command ];
 
-    # ":" leaves the mode and owner of a folder that is there already.
-    systemd.tmpfiles.rules = [ "d ${cfg.dataDir} :0700 :${cfg.user} - -" ];
-
     systemd.services.cat-scan = {
       description = "Fetch and label the pictures of a cat camera";
       after = [ "network-online.target" ];
       wants = [ "network-online.target" ];
-      unitConfig.ConditionACPower = lib.mkIf cfg.onlyOnMains true;
       serviceConfig = confinement // {
         Type = "oneshot";
         ExecStart = "${lib.getExe command} run";

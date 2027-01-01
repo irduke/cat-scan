@@ -36,7 +36,8 @@ cat-scan status
 | `z` or Backspace | Undo |
 
 Most pictures are ones the detectors disagree about. A quarter are ones they were sure of, without
-telling which, so that `cat-scan status` can say how often they are wrong.
+telling which, so that `cat-scan status` can say how often they are wrong. Which pictures wait is
+picked at random each week, and can change as new ones arrive.
 
 The page has no login: whoever can use this computer can see the pictures and answer. From another
 computer, forward the port: `ssh -L 8765:127.0.0.1:8765 you@this-computer`.
@@ -68,7 +69,6 @@ whether or not the program succeeds.
   services.cat-scan = {
     enable = true;
     settings.source = "user@camera.example:/path/to/pictures/";
-    # onlyOnMains = true;
     # checkPage = true;
   };
 }
@@ -76,7 +76,8 @@ whether or not the program succeeds.
 
 It runs hourly as the user `cat-scan`, with its data in `/var/lib/cat-scan/data`: see
 `sudo -u cat-scan cat-scan status`. For a source over SSH, put that user's key in
-`/var/lib/cat-scan/.ssh`, or set `user` to your own. The service can write only to its data folder.
+`/var/lib/cat-scan/.ssh`, or set `user` to your own. The service can write only to its data folder. To
+run it only on mains power, add `systemd.services.cat-scan.unitConfig.ConditionACPower = true;`.
 
 ## Models
 
@@ -88,9 +89,8 @@ Apache 2.0, each file pinned by its SHA-256 in [models.json](cat_scan/models.jso
 
 ## Graphics cards
 
-A card is used if the installed onnxruntime can use it. Without Nix, that is `onnxruntime-gpu`. On
-NixOS it takes `cudaSupport` and the [CUDA cache](https://wiki.nixos.org/wiki/CUDA), without which
-onnxruntime compiles for hours, and `services.cat-scan.graphicsCard = true`. Neither has been tried.
+A card is used if the installed onnxruntime can use it. Without Nix, that is `onnxruntime-gpu`, which
+has not been tried. The NixOS service has no access to a card yet.
 
 ## Develop
 

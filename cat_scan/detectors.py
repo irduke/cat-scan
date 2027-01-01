@@ -1,7 +1,7 @@
 """Finding cats with pre-trained models.
 
 A detector has a `name`, a `threshold` from which a score means a cat, and `detect(image)`, which
-takes an RGB picture and returns boxes, also unlikely ones. Boxes are in shares of the picture's
+takes an RGB picture and returns the boxes that reach it. Boxes are in shares of the picture's
 width and height, from its top left corner. To add a model, write such a class and list its file in
 models.json.
 """
@@ -15,8 +15,6 @@ from . import models
 
 # "cat" in the 80 classes of COCO.
 CAT = 15
-# Below this a box is not worth keeping.
-FLOOR = 0.05
 
 
 class Box(NamedTuple):
@@ -90,14 +88,14 @@ class Yolox(Detector):
 
         scores = output[:, 4] * output[:, 5 + CAT]
         boxes = []
-        for i in np.flatnonzero(scores > FLOOR):
+        for i in np.flatnonzero(scores >= self.threshold):
             centre = (output[i, :2] + cells[i]) * strides[i]
             half = np.exp(output[i, 2:4]) * strides[i] / 2
             whole = np.array([image.width, image.height]) * scale
             left, top = (centre - half) / whole
             right, bottom = (centre + half) / whole
             boxes.append(_box(left, top, right, bottom, scores[i]))
-        return thin(boxes, 0.45)
+        return boxes
 
 
 class RtDetr(Detector):
@@ -110,12 +108,12 @@ class RtDetr(Detector):
         )
         scores = 1 / (1 + np.exp(-logits[0, :, CAT]))
         boxes = []
-        for i in np.flatnonzero(scores > FLOOR):
+        for i in np.flatnonzero(scores >= self.threshold):
             x, y, width, height = found[0, i]
             boxes.append(
                 _box(x - width / 2, y - height / 2, x + width / 2, y + height / 2, scores[i])
             )
-        return thin(boxes, 0.7)
+        return boxes
 
 
 KINDS = {"yolox": Yolox, "rtdetr": RtDetr}

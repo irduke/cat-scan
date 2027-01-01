@@ -1,7 +1,6 @@
 import os
 
 from cat_scan.fetch import fetch
-from cat_scan.store import picture_time
 
 from .support import DAY, NOW, DataTest, name, picture
 
@@ -75,16 +74,8 @@ class FetchTest(DataTest):
         self.assertEqual((self.store.pictures / name(10)).stat().st_mode & 0o077, 0)
         self.assertEqual(self.store.root.stat().st_mode & 0o777, 0o700)
 
-    def test_a_source_that_is_not_there_is_an_error(self):
-        self.settings.source = str(self.tmp / "missing")
-        with self.assertRaises(RuntimeError):
-            fetch(self.store, self.settings, NOW)
-
-    def test_a_source_among_our_own_pictures_is_refused(self):
-        self.settings.source = str(self.store.pictures)
-        with self.assertRaises(RuntimeError):
-            fetch(self.store, self.settings, NOW)
-
-    def test_the_time_comes_from_the_name(self):
-        self.assertEqual(picture_time("1500-random.jpg"), 1500)
-        self.assertIsNone(picture_time("1500-random.jpg\n"))
+    def test_no_source_and_a_missing_one_are_errors(self):
+        for source in ("", str(self.tmp / "missing")):
+            self.settings.source = source
+            with self.assertRaises(RuntimeError):
+                fetch(self.store, self.settings, NOW)

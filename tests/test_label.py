@@ -1,3 +1,5 @@
+from unittest import mock
+
 from PIL import Image
 
 from cat_scan.detectors import Box
@@ -36,28 +38,20 @@ class AgreeTest(DataTest):
 
 
 class LabelTest(DataTest):
+    def label(self, *detectors, **more):
+        return label(self.store, self.settings, lambda: detectors, **more)
+
     def record(self, filename):
         return read_json(self.store.label_path(filename))
 
     def test_writes_boxes_scores_and_model_names(self):
         filename = self.add(name(10))
-        label(self.store, self.settings, [FakeDetector([CAT], "one"), FakeDetector([], "two")])
+        self.label(FakeDetector([CAT], "one"), FakeDetector([], "two"))
         record = self.record(filename)
         self.assertFalse(record["sure"])
         self.assertEqual([d["name"] for d in record["detectors"]], ["one", "two"])
         self.assertEqual(record["detectors"][0]["boxes"][0]["score"], 0.9)
         self.assertEqual(len(record["boxes"]), 1)
-
-    def test_goes_on_where_it_stopped(self):
-        names = [self.add(name(i * 10)) for i in range(1, 4)]
-        with self.assertRaises(KeyboardInterrupt):
-            label(self.store, self.settings, [FakeDetector(fail_after=4)])
-        done = [n for n in names if self.store.label_path(n).exists()]
-        self.assertTrue(0 < len(done) < 3)
-
-        again = FakeDetector()
-        self.assertEqual(label(self.store, self.settings, [again]), 3 - len(done))
-        self.assertEqual(again.seen, 2 * (3 - len(done)))
 
     def test_loads_no_model_when_there_is_nothing_to_do(self):
         def load():
@@ -71,7 +65,7 @@ class LabelTest(DataTest):
         Image.new("RGB", (64, 36)).save(self.store.pictures / png, "PNG")
         Image.new("L", (7000, 7000)).save(self.store.pictures / huge, "JPEG")
         good = self.add(name(40))
-        label(self.store, self.settings, [FakeDetector()])
+        self.label(FakeDetector())
         for bad in (broken, png, huge):
             self.assertIn("error", self.record(bad), bad)
         self.assertTrue(self.record(good)["sure"])
@@ -85,7 +79,7 @@ class LabelTest(DataTest):
 
         odd, good = name(10), self.add(name(20))
         picture(self.store.pictures / odd, size=(5000, 1))
-        self.assertEqual(label(self.store, self.settings, [Narrow()]), 1)
+        self.assertEqual(self.label(Narrow()), 1)
         self.assertIn("error", self.record(odd))
         self.assertIn("sure", self.record(good))
 
@@ -96,13 +90,13 @@ class LabelTest(DataTest):
 
         names = [self.add(name(10)), self.add(name(20))]
         with self.assertRaises(RuntimeError):
-            label(self.store, self.settings, [Broken()])
+            self.label(Broken())
         self.assertEqual([n for n in names if self.store.label_path(n).exists()], [])
 
     def test_a_picture_that_cannot_be_read_now_is_tried_again(self):
         locked, good = self.add(name(10)), self.add(name(20))
         (self.store.pictures / locked).chmod(0)
-        self.assertEqual(label(self.store, self.settings, [FakeDetector()]), 1)
+        self.assertEqual(self.label(FakeDetector()), 1)
         self.assertFalse(self.store.label_path(locked).exists())
         self.assertTrue(self.store.label_path(good).exists())
 
@@ -114,16 +108,16 @@ class LabelTest(DataTest):
             return sorted(n for n in [*cats, random] if self.store.label_path(n).exists())
 
         self.settings.label_gap_seconds = 2
-        label(self.store, self.settings, [FakeDetector()])
+        self.label(FakeDetector())
         first = labelled()
         self.assertIn(random, first)
         self.assertLess(len(first), 5)
-        self.assertEqual(label(self.store, self.settings, [FakeDetector()]), 0)
+        self.assertEqual(self.label(FakeDetector()), 0)
         counts = status(self.store, self.settings, NOW)
         self.assertEqual((counts["unlabelled"], counts["skipped"]), (0, 7 - len(first)))
 
         self.settings.label_gap_seconds = 0
-        label(self.store, self.settings, [FakeDetector()])
+        self.label(FakeDetector())
         self.assertEqual(labelled(), sorted([*cats, random]))
 
     def test_cats_on_their_back_are_found_and_placed_rightly(self):
@@ -138,7 +132,7 @@ class LabelTest(DataTest):
 
         # The test pictures are bright at the top.
         filename = self.add(name(10))
-        label(self.store, self.settings, [TopHalf()])
+        self.label(TopHalf())
         box = self.record(filename)["boxes"][0]
         self.assertEqual((box["x"], box["y"]), (0.75, 0.0))
 
@@ -148,12 +142,12 @@ class LabelTest(DataTest):
                 return list(self.boxes)
 
         filename = self.add(name(10))
-        label(self.store, self.settings, [Always([(0.1, 0.1, 0.2, 0.2, 0.6)])])
+        self.label(Always([(0.1, 0.1, 0.2, 0.2, 0.6)]))
         self.assertEqual(len(self.record(filename)["boxes"]), 1)
 
     def test_stops_when_its_time_is_up_and_takes_the_newest_first(self):
         old, new = self.add(name(100)), self.add(name(10))
-        clock = iter([NOW, NOW + 100]).__next__
-        label(self.store, self.settings, [FakeDetector()], deadline=NOW + 50, clock=clock)
+        with mock.patch("cat_scan.label.time.time", side_effect=[NOW, NOW + 100]):
+            self.label(FakeDetector(), deadline=NOW + 50)
         self.assertTrue(self.store.label_path(new).exists())
         self.assertFalse(self.store.label_path(old).exists())

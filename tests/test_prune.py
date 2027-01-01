@@ -8,7 +8,7 @@ from .support import DAY, NOW, DataTest, name, picture
 class PruneTest(DataTest):
     def test_deletes_old_unanswered_ones_and_their_labels_only(self):
         answered = self.add(name(31 * DAY), sure=False)
-        review.answer(self.store, self.settings, NOW, answered, "no_cat")
+        review.answer(self.store, NOW, answered, "no_cat")
         old = self.add(name(32 * DAY), sure=False)
         unlabelled = self.add(name(33 * DAY))
         new = self.add(name(29 * DAY), sure=True)

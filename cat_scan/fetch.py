@@ -2,18 +2,16 @@
 
 import os
 import subprocess
-from pathlib import Path
 
 from .store import picture_time
 
 DAY_MS = 86_400_000
 
 
-def _rsync(arguments, names=None):
+def _rsync(arguments, names=()):
     done = subprocess.run(
         ["rsync", "--timeout=120", *arguments],
-        input=None if names is None else "".join(f"{n}\0" for n in names),
-        stdin=subprocess.DEVNULL if names is None else None,
+        input="".join(f"{n}\n" for n in names),
         capture_output=True,
         text=True,
         errors="replace",
@@ -24,22 +22,20 @@ def _rsync(arguments, names=None):
     return done.stdout
 
 
-def _source(store, source):
+def _source(source):
+    # Without this check, the source would be "/".
     if not source:
         raise RuntimeError("no source is set")
     # As rsync does, take it for a local folder if no colon comes before the first slash.
     if ":" not in source.split("/")[0]:
-        folder = Path(source).expanduser().resolve()
-        if folder.is_relative_to(store.root.resolve()):
-            raise RuntimeError("the source cannot be in the data directory")
-        source = str(folder)
+        source = os.path.expanduser(source)
     # "host:" is the home directory there, and "host:/" would be something else.
     return source if source.endswith((":", "/")) else f"{source}/"
 
 
 def fetch(store, settings, now):
     """Returns how many pictures came."""
-    source = _source(store, settings.source)
+    source = _source(settings.source)
     # What is older than this is not kept, and so was pruned, or would be at once.
     oldest = now * 1000 - settings.keep_days * DAY_MS
     wanted = []
@@ -59,19 +55,6 @@ def fetch(store, settings, now):
             continue
         wanted.append(name)
     if wanted:
-        before = len(os.listdir(store.pictures))
-        _rsync(
-            [
-                "--from0",
-                "--files-from=-",
-                "--no-links",
-                "--ignore-missing-args",
-                "--chmod=F600",
-                "--",
-                source,
-                f"{store.pictures}/",
-            ],
-            wanted,
-        )
-        return len(os.listdir(store.pictures)) - before
-    return 0
+        target = f"{store.pictures}/"
+        _rsync(["--files-from=-", "--ignore-missing-args", "--", source, target], wanted)
+    return len(wanted)

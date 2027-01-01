@@ -14,12 +14,12 @@ from .status import status
 from .store import Store, Unsafe
 
 log = logging.getLogger("cat_scan")
-# `run` stops labelling after this, so that the next run can fetch again.
+# Labelling stops after this, so that the next run can fetch again.
 LABEL_MINUTES = 45
 
 
-def _label(store, values, minutes=None):
-    deadline = None if minutes is None else time.time() + minutes * 60
+def _label(store, values):
+    deadline = time.time() + LABEL_MINUTES * 60
     return label(store, values, lambda: detectors.load(values), deadline)
 
 
@@ -48,17 +48,17 @@ def _stage(store, values, name, action):
 
 def run(store, values):
     """All stages, for a timer."""
-    stages = STAGES | {"label": lambda s, v: _label(s, v, LABEL_MINUTES)}
     # A list, so that every stage runs, whatever became of those before.
-    ok = [_stage(store, values, name, action) for name, action in stages.items()]
+    ok = [_stage(store, values, name, action) for name, action in STAGES.items()]
     return 0 if all(ok) else 1
 
 
 def _status(store, values):
     counts = status(store, values, time.time())
-    for key in "pictures unlabelled skipped unreadable sure doubtful waiting answered".split():
+    for (
+        key
+    ) in "pictures unlabelled skipped unreadable sure doubtful waiting answered unsure".split():
         print(f"{key:<12}{counts[key]}")
-    print(f"{'not sure':<12}{counts['unsure']}")
     print("Wrong although sure, in a random sample of visits:")
     for kind, text in (("sure_cat", "a cat"), ("sure_empty", "no cat")):
         checked, wrong = counts[f"{kind}_checked"], counts[f"{kind}_wrong"]

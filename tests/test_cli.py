@@ -5,6 +5,7 @@ import os
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 from unittest import mock
 
@@ -27,14 +28,11 @@ class CliTest(DataTest):
         return [sys.executable, "-m", "cat_scan", "--config", *arguments]
 
     def now_name(self, offset=0):
-        import time
-
         return f"{int(time.time() * 1000) - offset}-cat.jpg"
 
     def test_a_failing_stage_does_not_stop_the_others(self):
         old = "1000-cat.jpg"
         self.add(old)
-        sent = self.tmp / "sent"
         # No source is there, and no model can be had for the new picture.
         config = self.config(source=str(self.tmp / "missing"))
         self.add(self.now_name())
@@ -45,7 +43,6 @@ class CliTest(DataTest):
         self.assertIn("fetch failed", log.getvalue())
         self.assertIn("label failed", log.getvalue())
         self.assertFalse((self.store.pictures / old).exists(), "prune did not run")
-        self.assertFalse(sent.exists())
 
     def test_two_runs_at_once_do_not_notify_twice_or_fail(self):
         sent = self.tmp / "sent"

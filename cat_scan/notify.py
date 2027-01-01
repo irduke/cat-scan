@@ -39,7 +39,7 @@ def notify(store, settings, now):
     # A time in the future is from a clock that was wrong.
     if now - WEEK < read_json(noted, {}).get("time", 0) <= now:
         return False
-    count = review.count_waiting(store, settings, now)
+    count = len(review.waiting(store, settings, now))
     # A week never has more than `weekly`, so a higher number would never be reached.
     if count < max(1, min(settings.notify_at, settings.weekly)):
         return False

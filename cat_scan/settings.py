@@ -35,7 +35,7 @@ class Settings:
 
 def _fits(name, value):
     if name in ("source", "data"):
-        return isinstance(value, str) and (name == "source" or value != "")
+        return isinstance(value, str)
     if name in ("notify", "detectors"):
         return isinstance(value, list) and all(isinstance(v, str) for v in value)
     number = int if name in ("weekly", "port", "notify_at") else (int, float)
@@ -66,8 +66,6 @@ def load(path=None):
 
     if settings.keep_days <= 0:
         raise Wrong("keep_days must be above 0")
-    if settings.port > 65535:
-        raise Wrong("port is too high")
     if not settings.detectors or not set(settings.detectors) <= set(models.MODELS):
         raise Wrong(f"detectors must be some of {', '.join(models.MODELS)}")
     return settings

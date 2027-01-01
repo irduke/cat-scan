@@ -32,16 +32,11 @@ class FakeDetector:
 
     threshold = 0.5
 
-    def __init__(self, boxes=(), model="fake", fail_after=None):
+    def __init__(self, boxes=(), model="fake"):
         self.name = model
         self.boxes = [Box(*box) for box in boxes]
-        self.fail_after = fail_after
-        self.seen = 0
 
     def detect(self, image):
-        if self.fail_after is not None and self.seen >= self.fail_after:
-            raise KeyboardInterrupt
-        self.seen += 1
         upright = image.getpixel((0, 0))[0] > 128
         return list(self.boxes) if upright else []
 

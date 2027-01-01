@@ -6,7 +6,6 @@ const keys = { 1: "cat", y: "cat", 2: "no_cat", n: "no_cat", 3: "unsure", u: "un
                4: "wrong_box", w: "wrong_box" };
 let shown = null;
 let seen = false;
-let busy = false;
 
 function show(state) {
   shown = null;
@@ -47,22 +46,20 @@ function show(state) {
 }
 
 async function ask(path, body) {
-  if (busy) return;
-  busy = true;
   try {
-    const response = await fetch(path, body === undefined ? {} : {
+    let response = await fetch(path, body === undefined ? {} : {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Token": token },
       body: JSON.stringify(body),
     });
+    // The server has started again, with another token.
     if (response.status === 403) return location.reload();
-    if (response.status === 409) show(await (await fetch("/state")).json());
-    else if (response.ok) show(await response.json());
-    else throw new Error(response.statusText);
+    // Answered already, as after two quick key presses.
+    if (response.status === 409) response = await fetch("/state");
+    if (!response.ok) throw new Error(response.statusText);
+    show(await response.json());
   } catch (error) {
     byId("message").textContent = `That did not work: ${error.message}. Is cat-scan check running?`;
-  } finally {
-    busy = false;
   }
 }
 

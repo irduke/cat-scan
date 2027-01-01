@@ -1,25 +1,21 @@
 """Which pictures the owner is asked about, and the answers.
 
-Each week has its list in week.json. It grows up to the limit as pictures arrive, and what is in it
-stays, so that the limit holds.
+Only the answers are saved. A week has so many places for each kind, less those answered in it, and
+they are filled at random, the same way all week. What waits can shift as pictures arrive.
 
 The pictures that the detectors disagree about are what the owner is needed for. Those that they
-were sure of, with a cat and without one, measure how often they are wrong, so each of the two is a
-random sample of its own.
+were sure of, with a cat and without one, measure how often they are wrong.
 """
 
-import bisect
+import collections
 import datetime
-import functools
 import hashlib
-import os
-import time
 
 from .store import picture_time, read_json, write_json
 
 ANSWERS = ("cat", "no_cat", "unsure", "wrong_box")
 KINDS = ("sure_cat", "sure_empty", "doubtful")
-# The share of a week's list that the detectors were sure of.
+# The share of a week's places for pictures that the detectors were sure of.
 SURE_SHARE = 0.25
 # Pictures closer in time than this, in seconds, are nearly the same.
 APART = 30
@@ -29,30 +25,9 @@ class Refused(Exception):
     pass
 
 
-def pick(candidates, taken, most, apart):
-    """Up to `most` of the candidates, as far in time from each other and from `taken` as can be.
-
-    `candidates` are pairs of name and time. Pictures closer than `apart` are nearly the same.
-    """
-    chosen = []
-    taken = sorted(taken)
-
-    def distance(at):
-        # Only the taken ones just before and after can be the nearest.
-        here = bisect.bisect_left(taken, at)
-        return min((abs(at - t) for t in taken[max(here - 1, 0) : here + 1]), default=float("inf"))
-
-    times = dict(candidates)
-    nearest = {name: distance(at) for name, at in times.items()}
-    while len(chosen) < most and nearest:
-        # The newest first among equals.
-        name = max(nearest, key=lambda n: (nearest[n], times[n]))
-        if nearest.pop(name) < apart:
-            break
-        chosen.append(name)
-        for other in nearest:
-            nearest[other] = min(nearest[other], abs(times[other] - times[name]))
-    return chosen
+def _rank(seed, name):
+    """Random, but the same each time for the same seed."""
+    return hashlib.sha256(f"{seed} {name}".encode()).digest()
 
 
 def sample(pictures, asked, most, apart, seed):
@@ -61,19 +36,14 @@ def sample(pictures, asked, most, apart, seed):
     `pictures` are pairs of name and time. Those less than `apart` after one another are one visit,
     which is as likely to be picked as any other. A visit with a picture in `asked` had its turn.
     """
-
-    def rank(name):
-        # Random, but the same each time for the same seed.
-        return hashlib.sha256(f"{seed} {name}".encode()).digest()
-
     visits, last = [], float("-inf")
     for name, at in sorted(pictures, key=lambda p: p[1]):
         if at - last >= apart:
             visits.append([])
         visits[-1].append(name)
         last = at
-    free = sorted((v for v in visits if not asked.intersection(v)), key=lambda v: rank(v[0]))
-    return [min(visit, key=rank) for visit in free[: max(most, 0)]]
+    free = sorted((v for v in visits if not asked.intersection(v)), key=lambda v: _rank(seed, v[0]))
+    return [min(visit, key=lambda n: _rank(seed, n)) for visit in free[: max(most, 0)]]
 
 
 def _week(now):
@@ -81,12 +51,8 @@ def _week(now):
     return f"{year}-W{week:02}"
 
 
-def _answered(store):
-    return {f"{p.stem}.jpg" for p in store.answers.glob("*.json")}
-
-
 def kind_of(record):
-    """The part of the list that a label belongs to. None if it says nothing."""
+    """The kind of a label or answer. None if it says nothing."""
     if "sure" not in record:
         return None
     if not record["sure"]:
@@ -94,123 +60,60 @@ def kind_of(record):
     return "sure_cat" if record.get("boxes") else "sure_empty"
 
 
-@functools.cache
-def _kind(path, written):
-    # Kept in memory, as the page asks again after every answer. `written` is when the file was.
-    return kind_of(read_json(path, {}))
+def _answers(store):
+    return {f"{p.stem}.jpg": read_json(p, {}) for p in store.answers.glob("*.json")}
 
 
-def _listed(plan):
-    return [name for kind in KINDS for name in plan.get(kind, [])]
-
-
-def listed(store):
-    """The pictures of the list."""
-    return _listed(read_json(store.root / "week.json", {}))
-
-
-def _plan(store, settings, now):
-    """This week's list, with what can be added to it. Saves nothing."""
+def _this_week(answers, now):
     week = _week(now)
-    saved = read_json(store.root / "week.json", {})
-    if saved.get("week") != week:
-        saved = {}
-    answered = _answered(store)
-    here = set(store.names())
-    plan = {kind: [n for n in saved.get(kind, []) if n in answered or n in here] for kind in KINDS}
-    plan["week"] = week
-
-    sure = round(settings.weekly * SURE_SHARE)
-    most = {
-        "sure_cat": sure - sure // 2,
-        "sure_empty": sure // 2,
-        "doubtful": settings.weekly - sure,
-    }
-    if all(len(plan[kind]) >= most[kind] for kind in KINDS):
-        return plan
-    found = {kind: [] for kind in KINDS}
-    for name in here:
-        path = store.label_path(name)
-        try:
-            kind = _kind(path, os.stat(path).st_mtime_ns)
-        except FileNotFoundError:
-            continue  # not labelled yet
-        if kind:
-            found[kind].append((name, picture_time(name)))
-
-    apart = APART * 1000
-    asked = answered | set(_listed(plan))
-    # The samples first: nothing else may decide what gets into them.
-    for kind in ("sure_cat", "sure_empty"):
-        added = sample(found[kind], asked, most[kind] - len(plan[kind]), apart, week)
-        plan[kind] += added
-        asked |= set(added)
-    plan["doubtful"] += pick(
-        [p for p in found["doubtful"] if p[0] not in asked],
-        [picture_time(n) for n in asked],
-        most["doubtful"] - len(plan["doubtful"]),
-        apart,
-    )
-    return plan
+    return {n: a for n, a in answers.items() if "answered" in a and _week(a["answered"]) == week}
 
 
-def _pending(store, plan):
-    # In an order that does not tell the sure ones from the doubtful.
-    names = sorted(_listed(plan), key=lambda n: hashlib.sha256(n.encode()).digest())
-    return [n for n in names if not store.answer_path(n).exists()]
-
-
-def count_waiting(store, settings, now):
-    """How many there would be to check, without choosing them yet."""
-    return len(_pending(store, _plan(store, settings, now)))
-
-
-def _update(store, settings, now):
-    plan = _plan(store, settings, now)
-    write_json(store.root / "week.json", plan)
-    return plan
+def done(store, now):
+    """How many were answered this week."""
+    return len(_this_week(_answers(store), now))
 
 
 def waiting(store, settings, now):
-    """The pictures still to check, in the order in which to show them."""
-    with store.lock("answers", wait=True):
-        return _pending(store, _update(store, settings, now))
+    """The pictures to check, in the order in which to show them."""
+    answers = _answers(store)
+    given = collections.Counter(map(kind_of, _this_week(answers, now).values()))
+    found = {kind: [] for kind in KINDS}
+    for name in store.names():
+        kind = kind_of(read_json(store.label_path(name), {}))
+        if kind:
+            found[kind].append((name, picture_time(name)))
+
+    sure = round(settings.weekly * SURE_SHARE)
+    places = (sure - sure // 2, sure // 2, settings.weekly - sure)
+    chosen = []
+    for kind, most in zip(KINDS, places, strict=True):
+        free = most - given[kind]
+        chosen += sample(found[kind], set(answers), free, APART * 1000, _week(now))
+    # In an order that does not tell the sure ones from the doubtful.
+    return sorted(chosen, key=lambda n: _rank("", n))
 
 
-def answer(store, settings, now, name, choice):
-    if choice not in ANSWERS:
-        raise Refused("there is no such answer")
-    with store.lock("answers", wait=True):
-        if name not in _pending(store, _update(store, settings, now)):
-            raise Refused("this picture is not being asked about")
-        record = read_json(store.label_path(name), {})
-        boxes = record.get("boxes", [])
-        # "There is a cat" without a box to agree with means that the box is wrong.
-        if choice == "cat" and not boxes:
-            choice = "wrong_box"
-        write_json(
-            store.answer_path(name),
-            {
-                "picture": name,
-                "answer": choice,
-                "boxes": boxes,
-                "sure": record.get("sure"),
-                "answered": time.time_ns(),
-            },
-        )
+def answer(store, now, name, choice):
+    # The name is from the browser, and becomes part of a path.
+    record = read_json(store.label_path(name), {}) if picture_time(name) is not None else {}
+    if choice not in ANSWERS or kind_of(record) is None or store.answer_path(name).exists():
+        raise Refused
+    boxes = record.get("boxes", [])
+    # "There is a cat" without a box to agree with means that the box is wrong.
+    if choice == "cat" and not boxes:
+        choice = "wrong_box"
+    write_json(
+        store.answer_path(name),
+        {"answer": choice, "boxes": boxes, "sure": record["sure"], "answered": now},
+    )
 
 
-def undo(store, settings, now):
+def undo(store, now):
     """Takes back this week's last answer, and returns its picture, or None."""
-    with store.lock("answers", wait=True):
-        plan = _update(store, settings, now)
-        given = [
-            (record["answered"], name)
-            for name in _listed(plan)
-            if "answered" in (record := read_json(store.answer_path(name), {}))
-        ]
-        if not given:
-            return None
-        name = max(given)[1]
-        store.answer_path(name).unlink()
-        return name
+    given = _this_week(_answers(store), now)
+    if not given:
+        return None
+    name = max(given, key=lambda n: given[n]["answered"])
+    store.answer_path(name).unlink()
+    return name
