@@ -1,6 +1,9 @@
 {
   description = "Label the pictures that a cat camera has kept";
 
+  # Shows in the prompt that this is `nix develop`.
+  nixConfig.bash-prompt-prefix = "❄️ ";
+
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
 
   outputs =
