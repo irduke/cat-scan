@@ -19,12 +19,15 @@ def name(seconds_ago, kind="cat"):
     return f"{int((NOW - seconds_ago) * 1000)}-{kind}.jpg"
 
 
-def picture(path, colour=(0, 0, 0), size=(64, 36)):
-    Image.new("RGB", size, colour).save(path, "JPEG")
+def picture(path, size=(64, 36)):
+    """Bright at the top, so that a fake can tell which way up it is."""
+    image = Image.new("RGB", size)
+    image.paste((255, 255, 255), (0, 0, size[0], size[1] // 2))
+    image.save(path, "JPEG")
 
 
 class FakeDetector:
-    """Says for every picture what it was told to."""
+    """Says for every picture what it was told to, the right way up."""
 
     threshold = 0.5
 
@@ -38,7 +41,8 @@ class FakeDetector:
         if self.fail_after is not None and self.seen >= self.fail_after:
             raise KeyboardInterrupt
         self.seen += 1
-        return list(self.boxes)
+        upright = image.getpixel((0, 0))[0] > 128
+        return list(self.boxes) if upright else []
 
 
 class DataTest(unittest.TestCase):

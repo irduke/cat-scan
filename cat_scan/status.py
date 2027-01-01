@@ -3,6 +3,7 @@
 import collections
 
 from . import review
+from .label import due
 from .store import read_json
 
 
@@ -12,9 +13,8 @@ def status(store, settings, now):
         kind = review.kind_of(record)
         counts["unreadable" if kind is None else "doubtful" if kind == "doubtful" else "sure"] += 1
     counts["pictures"] = len(store.names())
-    counts["unlabelled"] = counts["pictures"] - sum(
-        counts[key] for key in ("sure", "doubtful", "unreadable")
-    )
+    waiting, counts["skipped"] = due(store, settings)
+    counts["unlabelled"] = len(waiting)
     counts["waiting"] = review.count_waiting(store, settings, now)
     for path in store.answers.glob("*.json"):
         record = read_json(path, {})

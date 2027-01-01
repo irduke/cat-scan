@@ -35,8 +35,7 @@ class Settings:
     detectors: list = dataclasses.field(default_factory=lambda: list(models.DEFAULT))
     models: str = ""
     device: str = "auto"
-    upside_down: bool = True
-    overlap: float = 0.5
+    label_gap_seconds: float = 2
     min_score: dict = dataclasses.field(default_factory=dict)
     label_minutes: float = 45
 
@@ -88,9 +87,8 @@ def load(path=None):
 
     if settings.keep_days <= 0:
         raise Wrong("keep_days must be above 0")
-    for name in ("sure_share", "overlap"):
-        if getattr(settings, name) > 1:
-            raise Wrong(f"{name} must be from 0 to 1")
+    if settings.sure_share > 1:
+        raise Wrong("sure_share must be from 0 to 1")
     if settings.device not in ("auto", "cpu", "gpu"):
         raise Wrong("device must be auto, cpu or gpu")
     if settings.port > 65535:

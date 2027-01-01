@@ -57,7 +57,7 @@ def run(store, values):
 
 def _status(store, values):
     counts = status(store, values, time.time())
-    for key in ("pictures", "unlabelled", "unreadable", "sure", "doubtful", "waiting", "answered"):
+    for key in "pictures unlabelled skipped unreadable sure doubtful waiting answered".split():
         print(f"{key:<12}{counts[key]}")
     print(f"{'not sure':<12}{counts['unsure']}")
     print("Wrong although sure, in a random sample of visits:")
