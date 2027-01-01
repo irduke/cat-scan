@@ -1,7 +1,6 @@
 name: test
 on:
   pull_request:
-    paths-ignore: ["**.md"]
   # By hand, for any branch.
   workflow_dispatch:
 permissions:
