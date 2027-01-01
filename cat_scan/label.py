@@ -100,26 +100,26 @@ def label(store, settings, load, deadline=None):
     if not waiting:
         return 0
     detectors = load()
-    done, failed = 0, {}
+    done = failed = 0
     for name in waiting:
         if deadline is not None and time.time() >= deadline:
             log.info("%d pictures are left for the next run", len(waiting) - done)
             break
-        data = None
         try:
             data = (store.pictures / name).read_bytes()
-            record = _record(_decode(data), detectors)
-        except Exception as error:  # a damaged or odd picture can fail in many ways
+            try:
+                image = _decode(data)
+            except Exception as error:  # a damaged picture can fail in many ways, and stays damaged
+                log.warning("cannot use %s: %s", name, error)
+                write_json(store.label_path(name), {"error": str(error)})
+                continue
+            record = _record(image, detectors)
+        except Exception as error:  # may pass, so the next run tries again
             log.warning("cannot label %s: %s", name, error)
-            # Not noted if the file could not be read: that may pass.
-            failed[name] = None if data is None else str(error)
+            failed += 1
             continue
         write_json(store.label_path(name), record)
         done += 1
-    # If nothing worked, the detectors are more likely at fault than the pictures.
     if failed and not done:
         raise RuntimeError("no picture could be labelled")
-    for name, error in failed.items():
-        if error is not None:
-            write_json(store.label_path(name), {"picture": name, "error": error})
     return done

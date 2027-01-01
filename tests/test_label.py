@@ -80,7 +80,8 @@ class LabelTest(DataTest):
         odd, good = name(10), self.add(name(20))
         picture(self.store.pictures / odd, size=(5000, 1))
         self.assertEqual(self.label(Narrow()), 1)
-        self.assertIn("error", self.record(odd))
+        # Nothing is noted, as the fault may be the detector's, such as too little memory.
+        self.assertFalse(self.store.label_path(odd).exists())
         self.assertIn("sure", self.record(good))
 
     def test_a_detector_that_always_fails_notes_nothing(self):
