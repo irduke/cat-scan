@@ -1,0 +1,6 @@
+body { font: 1rem system-ui, sans-serif; max-width: 60rem; margin: 1rem auto; padding: 0 1rem; }
+svg { width: 100%; display: block; }
+svg[hidden] { display: none; }
+rect { fill: none; stroke: #ff2d95; stroke-width: 2; vector-effect: non-scaling-stroke; }
+progress { width: 100%; }
+button { font: inherit; padding: 0.6rem 1rem; margin: 0.2rem; }

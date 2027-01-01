@@ -1,0 +1,72 @@
+"use strict";
+
+const token = document.querySelector('meta[name="token"]').content;
+const byId = (id) => document.getElementById(id);
+const keys = { 1: "cat", y: "cat", 2: "no_cat", n: "no_cat", 3: "unsure", u: "unsure",
+               4: "wrong_box", w: "wrong_box" };
+let shown = null;
+let busy = false;
+
+function show(state) {
+  shown = null;
+  byId("progress").textContent = `${state.done} of ${state.total} checked this week`;
+  byId("bar").max = state.total || 1;
+  byId("bar").value = state.done;
+  byId("view").toggleAttribute("hidden", !state.picture);
+  byId("message").textContent = state.picture
+    ? state.boxes.length ? "Is there a cat in the box?" : "No box: is there a cat?"
+    : "Nothing to check now.";
+  if (!state.picture) return;
+
+  // The picture's size is known only once it is loaded, and any key before that is ignored.
+  const image = new Image();
+  image.onload = () => {
+    const [width, height] = [image.naturalWidth, image.naturalHeight];
+    byId("view").setAttribute("viewBox", `0 0 ${width} ${height}`);
+    byId("picture").setAttribute("href", image.src);
+    byId("boxes").replaceChildren(...state.boxes.map((box) => {
+      const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+      rect.setAttribute("x", box.x * width);
+      rect.setAttribute("y", box.y * height);
+      rect.setAttribute("width", box.width * width);
+      rect.setAttribute("height", box.height * height);
+      return rect;
+    }));
+    shown = state.picture;
+  };
+  image.src = `/picture/${state.picture}`;
+}
+
+async function ask(path, body) {
+  if (busy) return;
+  busy = true;
+  try {
+    const response = await fetch(path, body === undefined ? {} : {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Token": token },
+      body: JSON.stringify(body),
+    });
+    if (response.status === 403) return location.reload();
+    if (response.status === 409) show(await (await fetch("/state")).json());
+    else if (response.ok) show(await response.json());
+    else throw new Error(response.statusText);
+  } catch (error) {
+    byId("message").textContent = `That did not work: ${error.message}. Is cat-scan check running?`;
+  } finally {
+    busy = false;
+  }
+}
+
+const answer = (choice) => shown && ask("/answer", { picture: shown, answer: choice });
+const undo = () => ask("/undo", {});
+
+for (const button of document.querySelectorAll("button[data-answer]")) {
+  button.addEventListener("click", () => answer(button.dataset.answer));
+}
+byId("undo").addEventListener("click", undo);
+document.addEventListener("keydown", (event) => {
+  if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (event.key === "z" || event.key === "Backspace") undo();
+  else if (Object.hasOwn(keys, event.key)) answer(keys[event.key]);
+});
+ask("/state");
