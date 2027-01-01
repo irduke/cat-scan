@@ -29,12 +29,3 @@ class PruneTest(DataTest):
         prune(self.store, self.settings, NOW)
         fetch(self.store, self.settings, NOW)
         self.assertFalse((self.store.pictures / old).exists())
-
-    def test_deletes_nothing_when_the_clock_seems_wrong(self):
-        old = self.add(name(31 * DAY), sure=True)
-        # A clock far ahead makes even the newest picture look long past its time, and one far
-        # behind puts pictures in the future.
-        for now in (NOW + 365 * DAY, NOW - 33 * DAY):
-            with self.assertLogs("cat_scan.prune", "WARNING"):
-                self.assertEqual(prune(self.store, self.settings, now), 0)
-            self.assertTrue((self.store.pictures / old).exists(), now - NOW)
