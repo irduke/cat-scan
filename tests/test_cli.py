@@ -79,6 +79,14 @@ class CliTest(DataTest):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(len(os.listdir(self.store.pictures)), 1)
 
+    def test_a_lock_that_cannot_be_opened_does_not_stop_the_others(self):
+        (self.store.root / "fetch.lock").mkdir()
+        self.add("1000-cat.jpg")
+        with contextlib.redirect_stderr(io.StringIO()) as log:
+            self.assertEqual(cli.main(["--config", self.config(), "run"]), 1)
+        self.assertIn("fetch failed", log.getvalue())
+        self.assertEqual(os.listdir(self.store.pictures), [])
+
     def test_status_says_what_there_is(self):
         self.add(self.now_name(), sure=False)
         with contextlib.redirect_stdout(io.StringIO()) as out:
@@ -102,10 +110,12 @@ class SettingsTest(DataTest):
             "sure_share = 2",
             'device = "gtx"',
             'detectors = ["x"]',
+            'notify = ["curl", 1, "s3cret"]',
             "min_score = { x = 0.1 }",
         ):
-            with self.assertRaises(settings.Wrong, msg=text):
+            with self.assertRaises(settings.Wrong, msg=text) as failure:
                 self.load(text)
+            self.assertNotIn("s3cret", str(failure.exception))
 
     def test_a_named_file_must_exist(self):
         with self.assertRaises(settings.Wrong):

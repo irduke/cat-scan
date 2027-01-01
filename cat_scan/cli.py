@@ -31,16 +31,15 @@ STAGES = {
 
 def _stage(store, values, name, action):
     """Runs one stage unless another process is at it. Returns whether nothing went wrong."""
-    with store.lock(name) as free:
-        if not free:
-            log.info("%s: another run is at it", name)
-            return True
-        try:
+    try:
+        with store.lock(name) as free:
+            if not free:
+                log.info("%s: another run is at it", name)
+                return True
             done = action(store, values)
-        except Exception as error:
-            log.error("%s failed: %s", name, error)
-            log.debug("", exc_info=True)
-            return False
+    except Exception as error:
+        log.error("%s failed: %s", name, error)
+        return False
     log.info("%s: %d", name, done)
     return True
 
