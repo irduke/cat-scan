@@ -10,10 +10,10 @@ let
   inherit (lib) mkEnableOption mkOption types;
 
   toml = pkgs.formats.toml { };
-  settings = {
+  # The data folder last: the service may write only there.
+  settings = cfg.settings // {
     data = cfg.dataDir;
-  }
-  // cfg.settings;
+  };
   file = toml.generate "cat-scan.toml" settings;
   detectors =
     settings.detectors or [
@@ -31,7 +31,6 @@ let
 
   confinement = {
     User = cfg.user;
-    Group = cfg.group;
     UMask = "0077";
     Nice = 19;
     CPUSchedulingPolicy = "idle";
@@ -94,30 +93,17 @@ in
 
     dataDir = mkOption {
       type = types.str;
-      default = "/var/lib/cat-scan";
-      description = "Where the pictures, labels and answers are kept.";
+      default = "/var/lib/cat-scan/data";
+      description = "Where the pictures, labels and answers are kept. An empty or new folder.";
     };
 
     user = mkOption {
       type = types.str;
       default = "cat-scan";
       description = ''
-        Who runs it. The default user is created. Another one has to exist, and can be your own, to
-        use your SSH key.
+        Who runs it. The default user is created, with /var/lib/cat-scan as its home, where an SSH
+        key for the source goes. Another one has to exist, and can be your own, to use your key.
       '';
-    };
-
-    group = mkOption {
-      type = types.str;
-      default = if cfg.user == "cat-scan" then "cat-scan" else "users";
-      defaultText = lib.literalExpression ''"cat-scan", or "users" for another user'';
-      description = "The group it runs in.";
-    };
-
-    interval = mkOption {
-      type = types.str;
-      default = "hourly";
-      description = "How often to fetch and label, as systemd.time(7) writes it.";
     };
 
     onlyOnMains = mkOption {
@@ -140,7 +126,7 @@ in
       default = false;
       description = ''
         Keep the page for checking open on 127.0.0.1. It has no login, so everybody who can use this
-        computer can then see the pictures.
+        computer can then see the pictures, and also answer and undo.
       '';
     };
   };
@@ -149,15 +135,18 @@ in
     users.users = lib.mkIf (cfg.user == "cat-scan") {
       cat-scan = {
         isSystemUser = true;
-        group = cfg.group;
-        home = cfg.dataDir;
+        group = "cat-scan";
+        # Not the data folder, which takes nothing but what cat-scan makes.
+        home = "/var/lib/cat-scan";
+        createHome = true;
       };
     };
-    users.groups = lib.mkIf (cfg.group == "cat-scan") { cat-scan = { }; };
+    users.groups = lib.mkIf (cfg.user == "cat-scan") { cat-scan = { }; };
 
     environment.systemPackages = [ command ];
 
-    systemd.tmpfiles.rules = [ "d ${cfg.dataDir} 0700 ${cfg.user} ${cfg.group} -" ];
+    # ":" leaves the mode and owner of a folder that is there already.
+    systemd.tmpfiles.rules = [ "d ${cfg.dataDir} :0700 :${cfg.user} - -" ];
 
     systemd.services.cat-scan = {
       description = "Fetch and label the pictures of a cat camera";
@@ -173,7 +162,7 @@ in
     systemd.timers.cat-scan = {
       wantedBy = [ "timers.target" ];
       timerConfig = {
-        OnCalendar = cfg.interval;
+        OnCalendar = "hourly";
         Persistent = true;
         RandomizedDelaySec = "5min";
       };
