@@ -5,10 +5,12 @@ far it does the first part: it fetches the pictures, asks two large detectors wh
 you settle the ones they disagree about, and tells you when there are some. The pictures show your home:
 they stay on your computer.
 
+It is new: so far it has only been tried on test pictures, not yet on those of a real camera.
+
 ## Set up
 
-You need Linux, Python 3.11 or newer and rsync. Install with `nix profile install .`, or `pip install .`
-in a virtual environment. Without Nix, the models (700 MB) are downloaded when first needed.
+You need Linux, Python 3.11 or newer and rsync. Install with `nix profile install github:irduke/cat-scan`, or `pip install .`
+in a clone and a virtual environment. Without Nix, the models (700 MB) are downloaded when first needed.
 
 Write `~/.config/cat-scan/cat-scan.toml`, or name another file with `--config`:
 
@@ -63,7 +65,7 @@ whether or not the program succeeds.
 
 ```nix
 {
-  inputs.cat-scan.url = "path:/path/to/cat-scan";
+  inputs.cat-scan.url = "github:irduke/cat-scan";
   # in a machine's modules:
   imports = [ inputs.cat-scan.nixosModules.default ];
   services.cat-scan = {
