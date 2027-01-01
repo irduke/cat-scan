@@ -1,9 +1,10 @@
 import json
-import subprocess
 import sys
 import time
+from unittest import mock
 
 from cat_scan.notify import notify
+from cat_scan.store import write_json
 
 from .support import DAY, NOW, DataTest, name
 
@@ -55,12 +56,28 @@ class NotifyTest(DataTest):
         self.settings.notify = []
         self.assertFalse(notify(self.store, self.settings, NOW))
 
-    def test_a_command_that_fails_is_tried_again(self):
-        good, self.settings.notify = self.settings.notify, [sys.executable, "-c", "exit(3)"]
-        with self.assertRaises(RuntimeError):
+    def test_a_command_that_fails_is_not_run_again_that_week(self):
+        good, self.settings.notify = (
+            self.settings.notify,
+            [sys.executable, "-c", "exit(3)", "s3cret"],
+        )
+        with self.assertRaises(RuntimeError) as failure:
             notify(self.store, self.settings, NOW)
+        self.assertNotIn("s3cret", str(failure.exception))
         self.settings.notify = good
-        self.assertTrue(notify(self.store, self.settings, NOW + 60))
+        self.assertFalse(notify(self.store, self.settings, NOW + 60))
+        self.assertEqual(self.sent(), [])
+
+    def test_runs_nothing_if_the_attempt_cannot_be_noted(self):
+        self.store.root.chmod(0o500)
+        self.addCleanup(self.store.root.chmod, 0o700)
+        with self.assertRaises(OSError):
+            notify(self.store, self.settings, NOW)
+        self.assertEqual(self.sent(), [])
+
+    def test_a_time_in_the_future_counts_as_none(self):
+        write_json(self.store.root / "notified.json", {"time": NOW + 900 * DAY})
+        self.assertTrue(notify(self.store, self.settings, NOW))
 
     def test_a_command_that_hangs_is_killed_with_its_children(self):
         flag = self.tmp / "survived"
@@ -71,11 +88,12 @@ class NotifyTest(DataTest):
             "import subprocess, sys, time\n"
             f"subprocess.Popen([sys.executable, '-c', {child!r}])\n"
             "time.sleep(60)",
+            "s3cret",
         ]
-        self.settings.notify_timeout = 1
         start = time.monotonic()
-        with self.assertRaises(subprocess.TimeoutExpired):
+        with mock.patch("cat_scan.notify.TIMEOUT", 1), self.assertRaises(RuntimeError) as failure:
             notify(self.store, self.settings, NOW)
         self.assertLess(time.monotonic() - start, 10)
+        self.assertNotIn("s3cret", str(failure.exception))
         time.sleep(3)
         self.assertFalse(flag.exists())

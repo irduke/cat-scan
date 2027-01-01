@@ -31,7 +31,6 @@ class Settings:
     port: int = 8765
     notify: list = dataclasses.field(default_factory=list)
     notify_at: int = 10
-    notify_timeout: float = 60
     detectors: list = dataclasses.field(default_factory=lambda: list(models.DEFAULT))
     models: str = ""
     device: str = "auto"
@@ -60,7 +59,8 @@ def _check(name, value, default):
         number = (int,) if name in ("weekly", "port", "notify_at") else (int, float)
         ok = isinstance(value, number) and not isinstance(value, bool) and value >= 0
     if not ok:
-        raise Wrong(f"{name} cannot be {value!r}")
+        # Without the value: the notify command may hold a password.
+        raise Wrong(f"{name} has a value that it cannot take")
 
 
 def load(path=None):
