@@ -5,6 +5,7 @@ const byId = (id) => document.getElementById(id);
 const keys = { 1: "cat", y: "cat", 2: "no_cat", n: "no_cat", 3: "unsure", u: "unsure",
                4: "wrong_box", w: "wrong_box" };
 let shown = null;
+let seen = false;
 let busy = false;
 
 function show(state) {
@@ -33,6 +34,14 @@ function show(state) {
       return rect;
     }));
     shown = state.picture;
+    seen = true;
+  };
+  // A picture that cannot be shown can only be answered "not sure", and so gets out of the way.
+  image.onerror = () => {
+    byId("view").setAttribute("hidden", "");
+    byId("message").textContent = "This picture cannot be shown. Answer Not sure (3) to go on.";
+    shown = state.picture;
+    seen = false;
   };
   image.src = `/picture/${state.picture}`;
 }
@@ -57,7 +66,8 @@ async function ask(path, body) {
   }
 }
 
-const answer = (choice) => shown && ask("/answer", { picture: shown, answer: choice });
+const answer = (choice) =>
+  shown && (seen || choice === "unsure") && ask("/answer", { picture: shown, answer: choice });
 const undo = () => ask("/undo", {});
 
 for (const button of document.querySelectorAll("button[data-answer]")) {
