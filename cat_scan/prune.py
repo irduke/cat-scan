@@ -1,10 +1,14 @@
 """Deletes old pictures that got no answer."""
 
 import os
+import re
 
-from .store import picture_time
+from .store import TEMPORARY, picture_time
 
 DAY = 86_400
+# The names that rsync and `write_json` give to what they have not finished.
+RSYNC_LEFTOVER = re.compile(r"\.\d{1,15}-(cat|random)\.jpg\.\w{6}", re.ASCII)
+OUR_LEFTOVER = re.compile(re.escape(TEMPORARY) + r".*\.tmp")
 
 
 def prune(store, settings, now):
@@ -24,9 +28,23 @@ def prune(store, settings, now):
                 gone += (store.pictures / name).exists()
                 (store.pictures / name).unlink(missing_ok=True)
                 store.label_path(name).unlink(missing_ok=True)
-    # What an interrupted write left behind.
-    for directory in (store.root, store.pictures, store.labels, store.answers):
-        for entry in os.scandir(directory):
-            if entry.name.startswith(".") and entry.stat().st_mtime < now - DAY:
-                os.unlink(entry)
+    _clean(store, now)
     return gone
+
+
+def _clean(store, now):
+    """Deletes what an interrupted write left behind: our own files, in our own folders."""
+    for directory, leftover in (
+        (store.pictures, RSYNC_LEFTOVER),
+        (store.labels, OUR_LEFTOVER),
+        (store.answers, OUR_LEFTOVER),
+        (store.state, OUR_LEFTOVER),
+    ):
+        with os.scandir(directory) as entries:
+            for entry in entries:
+                if (
+                    leftover.fullmatch(entry.name)
+                    and entry.is_file(follow_symlinks=False)
+                    and entry.stat(follow_symlinks=False).st_mtime < now - DAY
+                ):
+                    os.unlink(entry)

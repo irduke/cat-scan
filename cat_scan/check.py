@@ -77,7 +77,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.json(self.state())
         if self.path.startswith("/picture/"):
             name = self.path.removeprefix("/picture/")
-            plan = read_json(self.server.store.root / "week.json") or {}
+            plan = read_json(self.server.store.state / "week.json") or {}
             if picture_time(name) is not None and name in plan.get("sure", []) + plan.get(
                 "doubtful", []
             ):

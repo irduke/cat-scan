@@ -11,7 +11,7 @@ from .label import label
 from .notify import notify
 from .prune import prune
 from .status import status
-from .store import Store
+from .store import Store, Unsafe
 
 log = logging.getLogger("cat_scan")
 
@@ -110,7 +110,7 @@ def main(arguments=None):
     try:
         values = settings.load(options.config)
         store = Store(values.data)
-    except (settings.Wrong, OSError) as error:
+    except (settings.Wrong, Unsafe, OSError) as error:
         log.error("%s", error)
         return 2
     if options.command in STAGES:

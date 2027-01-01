@@ -40,7 +40,7 @@ def notify(store, settings, now):
     """Returns whether it told. A command that failed is tried again next time."""
     if not settings.notify:
         return False
-    last = read_json(store.root / "notified.json")
+    last = read_json(store.state / "notified.json")
     if last and now - last["time"] < WEEK:
         return False
     count = review.count_waiting(store, settings, now)
@@ -50,5 +50,5 @@ def notify(store, settings, now):
     pictures = "picture waits" if count == 1 else "pictures wait"
     text = f"{count} {pictures} to be checked."
     _run([*settings.notify, "cat-scan", text], settings.notify_timeout)
-    write_json(store.root / "notified.json", {"time": now})
+    write_json(store.state / "notified.json", {"time": now})
     return True

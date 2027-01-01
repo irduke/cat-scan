@@ -3,6 +3,7 @@
 pictures/<name>.jpg   as the source named them
 labels/<name>.json    what the detectors found
 answers/<name>.json   what the owner said
+state/                this week's list, and when the owner was last told
 """
 
 import contextlib
@@ -14,6 +15,9 @@ import tempfile
 from pathlib import Path
 
 NAME = re.compile(r"(\d{1,15})-(cat|random)\.jpg", re.ASCII)
+# Says that a folder is ours.
+MARKER = ".cat-scan"
+TEMPORARY = ".cat-scan-"
 
 
 def picture_time(name):
@@ -24,7 +28,7 @@ def picture_time(name):
 
 def write_json(path, value):
     """Writes the whole file or nothing."""
-    handle, temporary = tempfile.mkstemp(dir=path.parent, prefix=".", suffix=".tmp")
+    handle, temporary = tempfile.mkstemp(dir=path.parent, prefix=TEMPORARY, suffix=".tmp")
     try:
         with os.fdopen(handle, "w", encoding="utf-8") as file:
             json.dump(value, file)
@@ -43,18 +47,33 @@ def read_json(path, default=None):
         return default
 
 
+class Unsafe(Exception):
+    """A data folder that we must not touch."""
+
+
 class Store:
     def __init__(self, root):
         self.root = Path(root)
         self.pictures = self.root / "pictures"
         self.labels = self.root / "labels"
         self.answers = self.root / "answers"
+        self.state = self.root / "state"
         # The pictures show a home: nobody else may read them.
+        # The mode of a folder that is there already is its owner's business. What we make in it,
+        # only we can read.
         os.umask(0o077)
         self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
-        if self.root.stat().st_uid == os.getuid():
-            self.root.chmod(0o700)
-        for directory in (self.pictures, self.labels, self.answers):
+        entries = os.listdir(self.root)
+        # Never take over a folder with other things in it: pruning deletes files.
+        if entries and MARKER not in entries:
+            raise Unsafe(
+                f"{self.root} has other things in it, and cat-scan did not make it. "
+                "Set `data` to an empty or new folder."
+            )
+        (self.root / MARKER).touch()
+        for directory in (self.pictures, self.labels, self.answers, self.state):
+            if directory.is_symlink():
+                raise Unsafe(f"{directory} is a link, which cat-scan does not follow")
             directory.mkdir(mode=0o700, exist_ok=True)
 
     def label_path(self, name):
@@ -65,7 +84,12 @@ class Store:
 
     def names(self):
         """The pictures that are here."""
-        return [n for n in os.listdir(self.pictures) if picture_time(n) is not None]
+        with os.scandir(self.pictures) as entries:
+            return [
+                e.name
+                for e in entries
+                if picture_time(e.name) is not None and e.is_file(follow_symlinks=False)
+            ]
 
     @contextlib.contextmanager
     def lock(self, what, wait=False):
