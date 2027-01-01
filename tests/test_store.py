@@ -1,0 +1,67 @@
+import os
+
+from cat_scan.prune import prune
+from cat_scan.store import Store, Unsafe, read_json, write_json
+
+from .support import DAY, NOW, DataTest, name
+
+
+def age(path, seconds):
+    os.utime(path, (NOW - seconds, NOW - seconds))
+
+
+class FolderTest(DataTest):
+    def test_refuses_a_folder_with_other_things_in_it(self):
+        home = self.tmp / "home"
+        home.mkdir()
+        home.chmod(0o755)
+        (home / ".netrc").write_text("secret")
+        with self.assertRaisesRegex(Unsafe, "empty"):
+            Store(home)
+        self.assertEqual(os.listdir(home), [".netrc"])
+        self.assertEqual(home.stat().st_mode & 0o777, 0o755)
+
+    def test_changes_the_mode_only_of_a_folder_it_made(self):
+        empty = self.tmp / "empty"
+        empty.mkdir()
+        empty.chmod(0o750)
+        store = Store(empty)
+        self.assertEqual(empty.stat().st_mode & 0o777, 0o750)
+        self.assertEqual(store.pictures.stat().st_mode & 0o777, 0o700)
+        # And opens it again, though it is no longer empty.
+        Store(empty)
+        self.assertEqual(Store(self.tmp / "new").root.stat().st_mode & 0o777, 0o700)
+
+
+class CleanUpTest(DataTest):
+    def test_deletes_only_the_temporary_files_that_it_made(self):
+        ours = [
+            self.store.pictures / f".{name(10)}.Ab3dEf",
+            self.store.labels / ".cat-scan-a1b2c3d4.tmp",
+            self.store.answers / ".cat-scan-a1b2c3d4.tmp",
+        ]
+        others = [
+            self.store.root / ".netrc",
+            self.store.root / ".cat-scan-a1b2c3d4.tmp",
+            self.store.pictures / ".bashrc",
+            self.store.labels / ".netrc",
+        ]
+        young = self.store.labels / ".cat-scan-young.tmp"
+        for path in [*ours, *others, young]:
+            path.write_text("x")
+            age(path, 2 * DAY)
+        age(young, 60)
+
+        prune(self.store, self.settings, NOW)
+
+        self.assertEqual([p for p in ours if p.exists()], [])
+        self.assertEqual([p for p in [*others, young] if not p.exists()], [])
+
+
+class WriteTest(DataTest):
+    def test_a_write_that_fails_leaves_the_old_file(self):
+        path = self.store.labels / "x.json"
+        write_json(path, {"old": 1})
+        with self.assertRaises(TypeError):
+            write_json(path, {"new": 2, "bad": object()})
+        self.assertEqual(read_json(path), {"old": 1})

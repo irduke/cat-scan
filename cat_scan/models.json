@@ -1,0 +1,23 @@
+{
+  "yolox-x": {
+    "file": "yolox_x.onnx",
+    "url": "https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_x.onnx",
+    "sha256": "c892d7aaf1c4746d8a4d675bec669a4db4f434b4ee1efb654bc9b353379c7c55",
+    "kind": "yolox",
+    "threshold": 0.3
+  },
+  "yolox-nano": {
+    "file": "yolox_nano.onnx",
+    "url": "https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_nano.onnx",
+    "sha256": "c789161ed43c8269fcd4e67c67eeeb4e80c622da2eb296a20bc6007bd18a0b7d",
+    "kind": "yolox",
+    "threshold": 0.3
+  },
+  "rtdetr-v2-r101": {
+    "file": "rtdetr_v2_r101vd.onnx",
+    "url": "https://huggingface.co/onnx-community/rtdetr_v2_r101vd-ONNX/resolve/20760ebd6e97f223ce139bcf9c30ba993dfe953b/onnx/model.onnx",
+    "sha256": "238e94ddfdf6b478968e9bb4157bb49456bf384e61ad284646820fd06f650be2",
+    "kind": "rtdetr",
+    "threshold": 0.5
+  }
+}

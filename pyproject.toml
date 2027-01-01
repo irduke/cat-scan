@@ -17,7 +17,7 @@ cat-scan = "cat_scan.cli:main"
 packages = ["cat_scan"]
 
 [tool.setuptools.package-data]
-cat_scan = ["*.html", "*.js", "*.json"]
+cat_scan = ["*.css", "*.html", "*.js", "*.json"]
 
 [tool.ruff]
 line-length = 100
