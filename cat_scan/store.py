@@ -3,7 +3,6 @@
 pictures/<name>.jpg   as the source named them
 labels/<name>.json    what the detectors found
 answers/<name>.json   what the owner said
-state/                this week's list, and when the owner was last told
 """
 
 import contextlib
@@ -57,10 +56,8 @@ class Store:
         self.pictures = self.root / "pictures"
         self.labels = self.root / "labels"
         self.answers = self.root / "answers"
-        self.state = self.root / "state"
-        # The pictures show a home: nobody else may read them.
-        # The mode of a folder that is there already is its owner's business. What we make in it,
-        # only we can read.
+        # The pictures show a home, so nobody else may read what we make. The mode of a folder
+        # that is there already is its owner's business.
         os.umask(0o077)
         self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
         entries = os.listdir(self.root)
@@ -71,9 +68,7 @@ class Store:
                 "Set `data` to an empty or new folder."
             )
         (self.root / MARKER).touch()
-        for directory in (self.pictures, self.labels, self.answers, self.state):
-            if directory.is_symlink():
-                raise Unsafe(f"{directory} is a link, which cat-scan does not follow")
+        for directory in (self.pictures, self.labels, self.answers):
             directory.mkdir(mode=0o700, exist_ok=True)
 
     def label_path(self, name):
@@ -84,12 +79,7 @@ class Store:
 
     def names(self):
         """The pictures that are here."""
-        with os.scandir(self.pictures) as entries:
-            return [
-                e.name
-                for e in entries
-                if picture_time(e.name) is not None and e.is_file(follow_symlinks=False)
-            ]
+        return [n for n in os.listdir(self.pictures) if picture_time(n) is not None]
 
     @contextlib.contextmanager
     def lock(self, what, wait=False):

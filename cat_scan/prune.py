@@ -38,7 +38,6 @@ def _clean(store, now):
         (store.pictures, RSYNC_LEFTOVER),
         (store.labels, OUR_LEFTOVER),
         (store.answers, OUR_LEFTOVER),
-        (store.state, OUR_LEFTOVER),
     ):
         with os.scandir(directory) as entries:
             for entry in entries:

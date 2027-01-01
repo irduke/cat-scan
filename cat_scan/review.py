@@ -74,7 +74,7 @@ def _sure(path, written):
 
 def _plan(store, settings, now):
     """This week's list, with what can be added to it. Saves nothing."""
-    plan = read_json(store.state / "week.json")
+    plan = read_json(store.root / "week.json")
     if not plan or plan["week"] != _week(now):
         plan = {"week": _week(now), "sure": [], "doubtful": []}
     answered = _answered(store)
@@ -124,7 +124,7 @@ def count_waiting(store, settings, now):
 
 def _update(store, settings, now):
     plan = _plan(store, settings, now)
-    write_json(store.state / "week.json", plan)
+    write_json(store.root / "week.json", plan)
     return plan
 
 
