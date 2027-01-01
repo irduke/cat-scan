@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from . import review
-from .store import picture_time, read_json
+from .store import read_json
 
 log = logging.getLogger(__name__)
 HOST = re.compile(r"(127\.0\.0\.1|localhost)(:\d{1,5})?")
@@ -56,7 +56,7 @@ class Handler(BaseHTTPRequestHandler):
         pending, done = review.progress(server.store, server.settings, server.clock())
         state = {"picture": None, "boxes": [], "done": done, "total": done + len(pending)}
         if pending:
-            record = read_json(server.store.label_path(pending[0])) or {}
+            record = read_json(server.store.label_path(pending[0]), {})
             state["picture"] = pending[0]
             # Only the boxes: whether the detectors agreed stays unsaid.
             state["boxes"] = record.get("boxes", [])
@@ -77,10 +77,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.json(self.state())
         if self.path.startswith("/picture/"):
             name = self.path.removeprefix("/picture/")
-            plan = read_json(self.server.store.root / "week.json") or {}
-            if picture_time(name) is not None and name in plan.get("sure", []) + plan.get(
-                "doubtful", []
-            ):
+            if name in review.listed(self.server.store):
                 try:
                     return self.reply(
                         200, (self.server.store.pictures / name).read_bytes(), "image/jpeg"

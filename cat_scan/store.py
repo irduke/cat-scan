@@ -8,12 +8,14 @@ answers/<name>.json   what the owner said
 import contextlib
 import fcntl
 import json
+import logging
 import os
 import re
 import tempfile
 from pathlib import Path
 
 NAME = re.compile(r"(\d{1,15})-(cat|random)\.jpg", re.ASCII)
+log = logging.getLogger(__name__)
 # Says that a folder is ours.
 MARKER = ".cat-scan"
 TEMPORARY = ".cat-scan-"
@@ -40,10 +42,17 @@ def write_json(path, value):
 
 
 def read_json(path, default=None):
+    """The object in the file, or `default` if there is none or it is damaged."""
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        value = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
         return default
+    except ValueError:
+        value = None
+    if not isinstance(value, dict):
+        log.warning("skipping %s, which is damaged", path)
+        return default
+    return value
 
 
 class Unsafe(Exception):

@@ -14,7 +14,7 @@ function show(state) {
   byId("bar").value = state.done;
   byId("view").toggleAttribute("hidden", !state.picture);
   byId("message").textContent = state.picture
-    ? state.boxes.length ? "Is there a cat in the box?" : "No box: is there a cat?"
+    ? "Is there a cat, and is each one in a box?"
     : "Nothing to check now.";
   if (!state.picture) return;
 

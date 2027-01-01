@@ -33,6 +33,7 @@ class ChoiceTest(DataTest):
     def test_mostly_doubtful_and_some_sure_without_telling_which(self):
         self.settings.weekly, self.settings.sure_share = 8, 0.25
         sure = {self.add(name(i * 100), sure=True) for i in range(1, 30)}
+        sure |= {self.add(name(i * 100 + 25), sure=True, boxes=[CAT]) for i in range(1, 30)}
         doubtful = {self.add(name(i * 100 + 50), sure=False) for i in range(1, 30)}
         chosen = review.waiting(self.store, self.settings, NOW)
         self.assertEqual((len(sure & set(chosen)), len(doubtful & set(chosen))), (2, 6))
@@ -86,6 +87,61 @@ class ChoiceTest(DataTest):
         self.assertLess(time.monotonic() - start, 5)
 
 
+class SureSampleTest(DataTest):
+    """The sure pictures are there to measure how often the detectors are wrong."""
+
+    def setUp(self):
+        super().setUp()
+        self.settings.weekly, self.settings.sure_share = 8, 0.5
+
+    def chosen(self, now=NOW):
+        return set(review.waiting(self.store, self.settings, now))
+
+    def test_sure_cats_and_sure_empty_ones_are_both_asked(self):
+        empty = {self.add(name(i * 300, "random"), sure=True) for i in range(1, 100)}
+        cats = {self.add(name(i * 7000 + 11), sure=True, boxes=[CAT]) for i in range(1, 6)}
+        chosen = self.chosen()
+        self.assertEqual((len(chosen & cats), len(chosen & empty)), (2, 2))
+
+    def test_a_visit_counts_once_however_many_pictures_it_has(self):
+        self.settings.weekly = 40
+        long = {self.add(name(1000 + i), sure=True, boxes=[CAT]) for i in range(300)}
+        short = {self.add(name(i * 5000), sure=True, boxes=[CAT]) for i in range(1, 6)}
+        chosen = self.chosen()
+        self.assertEqual((len(chosen & long), len(chosen & short)), (1, 5))
+
+    def test_the_sample_is_random_not_the_furthest_apart(self):
+        self.settings.weekly, self.settings.sure_share = 1, 1
+        for i in range(1, 51):
+            self.add(name(i * 60), sure=True, boxes=[CAT])
+        alone = self.add(name(3 * DAY), sure=True, boxes=[CAT])
+        picks = [self.chosen(NOW + week * 7 * DAY) for week in range(30)]
+        self.assertLess(sum(alone in pick for pick in picks), 8)
+        self.assertGreater(len({frozenset(pick) for pick in picks}), 10)
+
+    def test_doubtful_ones_do_not_push_the_sure_ones_away(self):
+        cats = {self.add(name(i * 1000), sure=True, boxes=[CAT]) for i in (1, 2)}
+        for i in (1, 2):
+            self.add(name(i * 1000 + 1), sure=False, boxes=[CAT])
+            self.add(name(i * 1000 - 1), sure=False, boxes=[CAT])
+        self.assertLessEqual(cats, self.chosen())
+
+
+class DamagedFileTest(DataTest):
+    def test_damaged_labels_answers_and_lists_are_skipped_with_a_log_line(self):
+        good = self.add(name(1000), sure=False)
+        for i, text in enumerate(("", "{", "[]", "{}"), 2):
+            filename = self.add(name(i * 1000), sure=False)
+            self.store.label_path(filename).write_text(text)
+            self.store.answer_path(name(i * 1000 + 500)).write_text(text)
+        (self.store.root / "week.json").write_text("{")
+        with self.assertLogs("cat_scan.store", "WARNING"):
+            self.assertEqual(review.waiting(self.store, self.settings, NOW), [good])
+            counts = status(self.store, self.settings, NOW)
+            self.assertIsNone(review.undo(self.store, self.settings, NOW))
+        self.assertEqual(counts["doubtful"], 1)
+
+
 class AnswerTest(DataTest):
     def test_undo_takes_back_the_last_answer_first(self):
         first, second = (self.add(name(i * 1000), sure=False) for i in (1, 2))
@@ -120,6 +176,7 @@ class AnswerTest(DataTest):
 
     def test_counts_how_often_the_sure_ones_were_wrong(self):
         self.settings.sure_share = 0.5
+        # The last one is doubtful, and so counts in neither rate.
         cases = [
             (True, [CAT], "cat"),
             (True, [CAT], "no_cat"),
@@ -137,5 +194,11 @@ class AnswerTest(DataTest):
 
         counts = status(self.store, self.settings, NOW)
 
-        self.assertEqual((counts["sure_wrong"], counts["sure_checked"]), (3, 5))
+        cats = (counts["sure_cat_wrong"], counts["sure_cat_checked"], counts["sure_cat_unsure"])
+        empty = (
+            counts["sure_empty_wrong"],
+            counts["sure_empty_checked"],
+            counts["sure_empty_unsure"],
+        )
+        self.assertEqual((cats, empty, counts["unsure"]), ((2, 3, 0), (1, 2, 1), 1))
         self.assertEqual((counts["answered"], counts["waiting"]), (7, 0))

@@ -1,39 +1,34 @@
 """What there is, in numbers."""
 
+import collections
+
 from . import review
 from .store import read_json
 
 
 def status(store, settings, now):
-    counts = dict.fromkeys(
-        (
-            "pictures",
-            "unlabelled",
-            "unreadable",
-            "sure",
-            "doubtful",
-            "waiting",
-            "answered",
-            "sure_checked",
-            "sure_wrong",
-        ),
-        0,
-    )
-    labelled = dict(review.labels(store))
+    counts = collections.Counter()
+    for _, record in review.labels(store):
+        kind = review.kind_of(record)
+        counts["unreadable" if kind is None else "doubtful" if kind == "doubtful" else "sure"] += 1
     counts["pictures"] = len(store.names())
-    counts["unlabelled"] = counts["pictures"] - len(labelled)
-    for record in labelled.values():
-        if "sure" in record:
-            counts["sure" if record["sure"] else "doubtful"] += 1
-        else:
-            counts["unreadable"] += 1
+    counts["unlabelled"] = counts["pictures"] - sum(
+        counts[key] for key in ("sure", "doubtful", "unreadable")
+    )
     counts["waiting"] = review.count_waiting(store, settings, now)
     for path in store.answers.glob("*.json"):
-        answer = read_json(path)
+        record = read_json(path, {})
+        answer = record.get("answer")
+        if answer is None:
+            continue
         counts["answered"] += 1
-        record = read_json(store.labels / path.name) or {}
-        if record.get("sure") and answer["answer"] != "unsure":
-            counts["sure_checked"] += 1
-            agreed = "cat" if record["boxes"] else "no_cat"
-            counts["sure_wrong"] += answer["answer"] != agreed
+        counts["unsure"] += answer == "unsure"
+        kind = review.kind_of(record)
+        if kind == "doubtful" or kind is None:
+            continue
+        if answer == "unsure":
+            counts[f"{kind}_unsure"] += 1
+        else:
+            counts[f"{kind}_checked"] += 1
+            counts[f"{kind}_wrong"] += answer != ("cat" if kind == "sure_cat" else "no_cat")
     return counts

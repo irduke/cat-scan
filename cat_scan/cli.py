@@ -59,14 +59,12 @@ def _status(store, values):
     counts = status(store, values, time.time())
     for key in ("pictures", "unlabelled", "unreadable", "sure", "doubtful", "waiting", "answered"):
         print(f"{key:<12}{counts[key]}")
-    if counts["sure_checked"]:
-        share = counts["sure_wrong"] / counts["sure_checked"]
-        print(
-            f"The detectors were wrong on {counts['sure_wrong']} of {counts['sure_checked']} "
-            f"checked pictures that they were sure of ({share:.0%})."
-        )
-    else:
-        print("No picture that the detectors were sure of has been checked yet.")
+    print(f"{'not sure':<12}{counts['unsure']}")
+    print("Wrong although sure, in a random sample of visits:")
+    for kind, text in (("sure_cat", "a cat"), ("sure_empty", "no cat")):
+        checked, wrong = counts[f"{kind}_checked"], counts[f"{kind}_wrong"]
+        result = f"{wrong} of {checked} ({wrong / checked:.0%})" if checked else "none checked"
+        print(f"  {text + ':':<10}{result}, not sure on {counts[f'{kind}_unsure']}")
     return 0
 
 
