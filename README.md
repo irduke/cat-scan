@@ -51,6 +51,7 @@ computer, forward the port: `ssh -L 8765:127.0.0.1:8765 you@this-computer`.
 | `source` | | Where kitty-cam's pictures are |
 | `data` | `~/.local/share/cat-scan` | Where everything is kept. An empty or new folder |
 | `keep_days` | `30` | Pictures without an answer are deleted after this |
+| `keep_gigabytes` | `0` | Beyond this, the oldest pictures without an answer are deleted. `0`: no limit. Set it higher than what the source keeps and the answered pictures take together, or deleted ones are fetched again |
 | `weekly` | `40` | Most pictures to check in a week |
 | `notify` | `[]` | A program and its arguments that tells you, such as `["notify-send"]` |
 | `notify_at` | `10` | Tell once this many pictures wait |

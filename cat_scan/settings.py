@@ -25,6 +25,7 @@ class Settings:
     source: str = ""
     data: Path = dataclasses.field(default_factory=_data)
     keep_days: float = 30
+    keep_gigabytes: float = 0
     weekly: int = 40
     port: int = 8765
     notify: list = dataclasses.field(default_factory=list)
