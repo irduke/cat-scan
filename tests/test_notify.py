@@ -49,7 +49,8 @@ class NotifyTest(DataTest):
         self.assertEqual(self.sent(), [])
 
     def test_a_limit_above_the_weekly_one_still_tells(self):
-        self.settings.notify_at, self.settings.weekly, self.settings.sure_share = 99, 2, 0
+        self.settings.notify_at, self.settings.weekly = 99, 2
+        self.share(0)
         self.assertTrue(notify(self.store, self.settings, NOW))
 
     def test_no_command_means_nothing(self):

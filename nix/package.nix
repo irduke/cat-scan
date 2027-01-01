@@ -3,7 +3,7 @@
   python3Packages,
   rsync,
   openssh,
-  # A folder of model files, or null to leave them to the `models` setting or `cat-scan models`.
+  # A folder of model files, or null to download them when they are first needed.
   models ? null,
 }:
 python3Packages.buildPythonApplication {

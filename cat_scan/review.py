@@ -19,6 +19,10 @@ from .store import picture_time, read_json, write_json
 
 ANSWERS = ("cat", "no_cat", "unsure", "wrong_box")
 KINDS = ("sure_cat", "sure_empty", "doubtful")
+# The share of a week's list that the detectors were sure of.
+SURE_SHARE = 0.25
+# Pictures closer in time than this, in seconds, are nearly the same.
+APART = 30
 
 
 class Refused(Exception):
@@ -81,14 +85,6 @@ def _answered(store):
     return {f"{p.stem}.jpg" for p in store.answers.glob("*.json")}
 
 
-def labels(store):
-    """The label of each picture that has one. Empty for a damaged one."""
-    for name in store.names():
-        path = store.label_path(name)
-        if path.exists():
-            yield name, read_json(path, {})
-
-
 def kind_of(record):
     """The part of the list that a label belongs to. None if it says nothing."""
     if "sure" not in record:
@@ -124,7 +120,7 @@ def _plan(store, settings, now):
     plan = {kind: [n for n in saved.get(kind, []) if n in answered or n in here] for kind in KINDS}
     plan["week"] = week
 
-    sure = round(settings.weekly * settings.sure_share)
+    sure = round(settings.weekly * SURE_SHARE)
     most = {
         "sure_cat": sure - sure // 2,
         "sure_empty": sure // 2,
@@ -142,7 +138,7 @@ def _plan(store, settings, now):
         if kind:
             found[kind].append((name, picture_time(name)))
 
-    apart = settings.apart_seconds * 1000
+    apart = APART * 1000
     asked = answered | set(_listed(plan))
     # The samples first: nothing else may decide what gets into them.
     for kind in ("sure_cat", "sure_empty"):
@@ -179,14 +175,6 @@ def waiting(store, settings, now):
     """The pictures still to check, in the order in which to show them."""
     with store.lock("answers", wait=True):
         return _pending(store, _update(store, settings, now))
-
-
-def progress(store, settings, now):
-    """The pictures still to check, how many are done, and whether undo is possible."""
-    with store.lock("answers", wait=True):
-        plan = _update(store, settings, now)
-        pending = _pending(store, plan)
-        return pending, len(_listed(plan)) - len(pending)
 
 
 def answer(store, settings, now, name, choice):

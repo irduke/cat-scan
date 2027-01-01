@@ -50,35 +50,22 @@ def _box(left, top, right, bottom, score):
     return Box(left, top, right - left, bottom - top, float(score))
 
 
-def _session(path, device):
+def _session(path):
     # Imported here, so that stages without models need not load it.
     import onnxruntime
 
+    # A graphics card if this onnxruntime can use one. It falls back to the processor by itself.
     available = onnxruntime.get_available_providers()
-    graphics = [
-        p
-        for p in ("CUDAExecutionProvider", "ROCMExecutionProvider", "MIGraphXExecutionProvider")
-        if p in available and device != "cpu"
-    ]
-    if device == "gpu" and not graphics:
-        raise RuntimeError("this onnxruntime cannot use a graphics card")
-    options = onnxruntime.SessionOptions()
-    providers = [(p, {"arena_extend_strategy": "kSameAsRequested"}) for p in graphics]
-    session = onnxruntime.InferenceSession(
-        str(path), options, providers=[*providers, "CPUExecutionProvider"]
-    )
-    # onnxruntime falls back to the processor by itself.
-    if device == "gpu" and session.get_providers()[0] == "CPUExecutionProvider":
-        raise RuntimeError("the graphics card cannot be used")
-    return session
+    graphics = ("CUDAExecutionProvider", "ROCMExecutionProvider", "MIGraphXExecutionProvider")
+    providers = [p for p in graphics if p in available] + ["CPUExecutionProvider"]
+    return onnxruntime.InferenceSession(str(path), providers=providers)
 
 
 class Detector:
-    def __init__(self, name, path, threshold, device):
+    def __init__(self, name, path, threshold):
         self.name = name
-        self.path = path
         self.threshold = threshold
-        self.session = _session(path, device)
+        self.session = _session(path)
         self.input = self.session.get_inputs()[0]
 
 
@@ -138,9 +125,6 @@ def load(settings):
     loaded = []
     for name in settings.detectors:
         entry = models.MODELS[name]
-        path = settings.models_directory / entry["file"]
-        if not path.is_file():
-            raise RuntimeError(f"{path} is not there; `cat-scan models` fetches it")
-        threshold = settings.min_score.get(name, entry["threshold"])
-        loaded.append(KINDS[entry["kind"]](name, path, threshold, settings.device))
+        path = models.find(entry, settings.data / "models")
+        loaded.append(KINDS[entry["kind"]](name, path, entry["threshold"]))
     return loaded

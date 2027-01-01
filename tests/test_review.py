@@ -14,7 +14,8 @@ class ChoiceTest(DataTest):
         return sorted(picture_time(n) / 1000 for n in names)
 
     def test_the_choice_is_spread_over_time(self):
-        self.settings.weekly, self.settings.sure_share = 5, 0
+        self.settings.weekly = 5
+        self.share(0)
         # A burst of a hundred pictures, and a few scattered over two days.
         for i in range(100):
             self.add(name(60 + i / 10), sure=False)
@@ -31,7 +32,8 @@ class ChoiceTest(DataTest):
         self.assertEqual(len(review.waiting(self.store, self.settings, NOW)), 1)
 
     def test_mostly_doubtful_and_some_sure_without_telling_which(self):
-        self.settings.weekly, self.settings.sure_share = 8, 0.25
+        self.settings.weekly = 8
+        self.share(0.25)
         sure = {self.add(name(i * 100), sure=True) for i in range(1, 30)}
         sure |= {self.add(name(i * 100 + 25), sure=True, boxes=[CAT]) for i in range(1, 30)}
         doubtful = {self.add(name(i * 100 + 50), sure=False) for i in range(1, 30)}
@@ -43,7 +45,8 @@ class ChoiceTest(DataTest):
         )
 
     def test_no_more_than_the_limit_in_a_week(self):
-        self.settings.weekly, self.settings.sure_share = 3, 0
+        self.settings.weekly = 3
+        self.share(0)
         for i in range(1, 20):
             self.add(name(i * 100), sure=False)
         asked = 0
@@ -55,7 +58,8 @@ class ChoiceTest(DataTest):
         self.assertEqual(len(review.waiting(self.store, self.settings, NOW + 7 * DAY)), 3)
 
     def test_a_list_that_grows_during_the_week_stops_at_the_limit(self):
-        self.settings.weekly, self.settings.sure_share = 5, 0
+        self.settings.weekly = 5
+        self.share(0)
         for i in range(1, 4):
             self.add(name(i * 1000), sure=False)
         self.assertEqual(len(review.waiting(self.store, self.settings, NOW)), 3)
@@ -64,7 +68,8 @@ class ChoiceTest(DataTest):
         self.assertEqual(len(review.waiting(self.store, self.settings, NOW)), 5)
 
     def test_the_choice_stays_when_newer_pictures_arrive(self):
-        self.settings.weekly, self.settings.sure_share = 3, 0
+        self.settings.weekly = 3
+        self.share(0)
         for i in range(1, 10):
             self.add(name(i * 1000), sure=False)
         first = review.waiting(self.store, self.settings, NOW)
@@ -92,7 +97,8 @@ class SureSampleTest(DataTest):
 
     def setUp(self):
         super().setUp()
-        self.settings.weekly, self.settings.sure_share = 8, 0.5
+        self.settings.weekly = 8
+        self.share(0.5)
 
     def chosen(self, now=NOW):
         return set(review.waiting(self.store, self.settings, now))
@@ -111,7 +117,8 @@ class SureSampleTest(DataTest):
         self.assertEqual((len(chosen & long), len(chosen & short)), (1, 5))
 
     def test_the_sample_is_random_not_the_furthest_apart(self):
-        self.settings.weekly, self.settings.sure_share = 1, 1
+        self.settings.weekly = 1
+        self.share(1)
         for i in range(1, 51):
             self.add(name(i * 60), sure=True, boxes=[CAT])
         alone = self.add(name(3 * DAY), sure=True, boxes=[CAT])
@@ -175,7 +182,7 @@ class AnswerTest(DataTest):
         self.assertEqual(read_json(self.store.answer_path(filename))["answer"], "wrong_box")
 
     def test_counts_how_often_the_sure_ones_were_wrong(self):
-        self.settings.sure_share = 0.5
+        self.share(0.5)
         # The last one is doubtful, and so counts in neither rate.
         cases = [
             (True, [CAT], "cat"),

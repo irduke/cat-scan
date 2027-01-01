@@ -5,7 +5,7 @@ import logging
 import sys
 import time
 
-from . import check, detectors, models, settings
+from . import check, detectors, settings
 from .fetch import fetch
 from .label import label
 from .notify import notify
@@ -14,6 +14,8 @@ from .status import status
 from .store import Store, Unsafe
 
 log = logging.getLogger("cat_scan")
+# `run` stops labelling after this, so that the next run can fetch again.
+LABEL_MINUTES = 45
 
 
 def _label(store, values, minutes=None):
@@ -45,10 +47,8 @@ def _stage(store, values, name, action):
 
 
 def run(store, values):
-    """All stages, for a timer. Labelling stops after a while, so that fetching goes on."""
-    stages = STAGES
-    if values.label_minutes:
-        stages = STAGES | {"label": lambda s, v: _label(s, v, v.label_minutes)}
+    """All stages, for a timer."""
+    stages = STAGES | {"label": lambda s, v: _label(s, v, LABEL_MINUTES)}
     # A list, so that every stage runs, whatever became of those before.
     ok = [_stage(store, values, name, action) for name, action in stages.items()]
     return 0 if all(ok) else 1
@@ -79,12 +79,6 @@ def _check(store, values):
     return 0
 
 
-def _models(store, values):
-    for name in values.detectors:
-        print(models.download(models.MODELS[name], values.models_directory), flush=True)
-    return 0
-
-
 def main(arguments=None):
     parser = argparse.ArgumentParser(prog="cat-scan", description=__doc__)
     parser.add_argument("--config", help="the settings file")
@@ -96,7 +90,6 @@ def main(arguments=None):
         "notify": "tell that pictures wait",
         "run": "fetch, label, prune and notify",
         "status": "say what there is",
-        "models": "download the model files",
     }
     subparsers = parser.add_subparsers(dest="command", required=True)
     for name, text in commands.items():
@@ -112,7 +105,7 @@ def main(arguments=None):
         return 2
     if options.command in STAGES:
         return 0 if _stage(store, values, options.command, STAGES[options.command]) else 1
-    actions = {"run": run, "status": _status, "check": _check, "models": _models}
+    actions = {"run": run, "status": _status, "check": _check}
     try:
         return actions[options.command](store, values)
     except Exception as error:

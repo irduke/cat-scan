@@ -6,6 +6,7 @@ import subprocess
 import sys
 import threading
 from pathlib import Path
+from unittest import mock
 
 from cat_scan import cli, settings
 
@@ -34,10 +35,11 @@ class CliTest(DataTest):
         old = "1000-cat.jpg"
         self.add(old)
         sent = self.tmp / "sent"
-        # No source is there, and there are no models to label with.
-        config = self.config(source=str(self.tmp / "missing"), models=str(self.tmp / "none"))
+        # No source is there, and no model can be had for the new picture.
+        config = self.config(source=str(self.tmp / "missing"))
         self.add(self.now_name())
-        with contextlib.redirect_stderr(io.StringIO()) as log:
+        offline = mock.patch("cat_scan.models.find", side_effect=OSError("offline"))
+        with offline, contextlib.redirect_stderr(io.StringIO()) as log:
             code = cli.main(["--config", config, "run"])
         self.assertEqual(code, 1)
         self.assertIn("fetch failed", log.getvalue())
@@ -81,7 +83,7 @@ class CliTest(DataTest):
 
     def test_a_lock_that_cannot_be_opened_does_not_stop_the_others(self):
         (self.store.root / "fetch.lock").mkdir()
-        self.add("1000-cat.jpg")
+        self.add("1000-cat.jpg", sure=False)
         with contextlib.redirect_stderr(io.StringIO()) as log:
             self.assertEqual(cli.main(["--config", self.config(), "run"]), 1)
         self.assertIn("fetch failed", log.getvalue())
@@ -107,11 +109,8 @@ class SettingsTest(DataTest):
             'notify = "notify-send"',
             "notify = [1]",
             "keep_days = 0",
-            "sure_share = 2",
-            'device = "gtx"',
             'detectors = ["x"]',
             'notify = ["curl", 1, "s3cret"]',
-            "min_score = { x = 0.1 }",
         ):
             with self.assertRaises(settings.Wrong, msg=text) as failure:
                 self.load(text)

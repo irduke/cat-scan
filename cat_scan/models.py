@@ -3,6 +3,7 @@
 import contextlib
 import hashlib
 import json
+import logging
 import os
 import tempfile
 import urllib.request
@@ -10,6 +11,15 @@ from pathlib import Path
 
 MODELS = json.loads((Path(__file__).parent / "models.json").read_text(encoding="utf-8"))
 DEFAULT = ["yolox-x", "rtdetr-v2-r101"]
+log = logging.getLogger(__name__)
+
+
+def find(entry, directory):
+    """The model file: the one that came with the package, or downloaded into `directory`."""
+    packaged = os.environ.get("CAT_SCAN_MODELS")
+    if packaged and (Path(packaged) / entry["file"]).is_file():
+        return Path(packaged) / entry["file"]
+    return download(entry, directory)
 
 
 def download(entry, directory):
@@ -18,6 +28,7 @@ def download(entry, directory):
     target = directory / entry["file"]
     if target.exists():
         return target
+    log.info("downloading %s", entry["url"])
     handle, temporary = tempfile.mkstemp(dir=directory, prefix=".", suffix=".part")
     try:
         digest = hashlib.sha256()

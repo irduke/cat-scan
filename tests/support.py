@@ -3,6 +3,7 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from PIL import Image
 
@@ -53,6 +54,12 @@ class DataTest(unittest.TestCase):
         self.settings = Settings(data=self.tmp / "data", source=str(self.tmp / "source"))
         (self.tmp / "source").mkdir()
         self.store = Store(self.settings.data)
+
+    def share(self, value):
+        """Sets the share of a week's list that the detectors were sure of."""
+        patch = mock.patch("cat_scan.review.SURE_SHARE", value)
+        patch.start()
+        self.addCleanup(patch.stop)
 
     def add(self, filename, sure=None, boxes=()):
         """A fetched picture, labelled if `sure` is given."""

@@ -53,8 +53,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def state(self):
         server = self.server
-        pending, done = review.progress(server.store, server.settings, server.clock())
-        state = {"picture": None, "boxes": [], "done": done, "total": done + len(pending)}
+        pending = review.waiting(server.store, server.settings, server.clock())
+        total = len(review.listed(server.store))
+        state = {"picture": None, "boxes": [], "done": total - len(pending), "total": total}
         if pending:
             record = read_json(server.store.label_path(pending[0]), {})
             state["picture"] = pending[0]
